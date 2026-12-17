@@ -114,7 +114,7 @@ TEST(OracleTest, NoUnexpectedDifferencesIn32BitMode)
                 r.counts[lzbase::cat_group2_count], r.counts[lzbase::cat_group_disp], r.counts[lzbase::cat_ia32_row_a],
                 r.counts[lzbase::cat_error_refined], r.counts[lzbase::cat_unexpected]);
     EXPECT_EQ(r.counts[lzbase::cat_unexpected], 0u);
-    EXPECT_TRUE(r.counts[lzbase::cat_ia32_row_a] > 0u); /* the IA-32 row A fix must show up */
+    EXPECT_EQ(r.differences, 0u); /* snapshot re-recorded after the Zydis alignment */
 }
 
 TEST(OracleTest, NoUnexpectedDifferencesIn64BitMode)

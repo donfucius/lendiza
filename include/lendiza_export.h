@@ -25,11 +25,12 @@ extern "C" {
  * reports LENDIZA_ERR_INSUFFICIENT_BUFFER; bytes beyond buffer[length-1] are
  * never read.
  *
- * VEX (0xC4/0xC5) and EVEX (0x62) encodings are not decoded and report
- * LENDIZA_ERR_UNDEFINED_INSTRUCTION.  So does an encoding whose ModRM names a
- * register where the instruction requires memory (0x8D LEA with mod=11), which
- * the CPU cannot execute at all; that judgement comes from the bytes, not from
- * what the referenced registers happen to point at.
+ * Valid VEX, EVEX, XOP and trailing-3DNow! encodings are decoded, following the
+ * pinned Zydis default profile for this mode.  C4/C5/62/8F can instead select
+ * ordinary legacy instructions when they do not form a valid vector prefix.
+ * An encoding whose definition rejects its selectors or ModR/M form (for example
+ * LEA with mod=11) reports LENDIZA_ERR_UNDEFINED_INSTRUCTION.  A complete
+ * encoding longer than 15 bytes also reports UNDEFINED_INSTRUCTION.
  */
 size_t lendiza_disasm_x86(const uint8_t *buffer, size_t length);
 

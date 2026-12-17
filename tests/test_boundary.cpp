@@ -177,7 +177,8 @@ TEST(BoundaryTest, ThreeByteEscapes_do_not_read_past_their_table_byte)
     /* Every defined 0F 38 / 0F 3A entry carries a ModRM byte, so three bytes are
      * never a complete encoding. */
     EXPECT_EQ(x64({ 0x0F, 0x38, 0xF0 }), ERR_INSUFFICIENT);
-    EXPECT_EQ(x64({ 0x0F, 0x38, 0xF0, 0xC1 }), 4u);                   // MOVBE ax, cx
+    EXPECT_EQ(x64({ 0x0F, 0x38, 0xF0, 0xC1 }), ERR_UNDEFINED);        // MOVBE needs memory
+    EXPECT_EQ(x64({ 0x0F, 0x38, 0xF0, 0x00 }), 4u);                   // MOVBE eax, [rax]
     EXPECT_EQ(x64({ 0x0F, 0x38, 0xF0, 0x04 }), ERR_INSUFFICIENT);     // ModRM says SIB follows
     EXPECT_EQ(x64({ 0x0F, 0x38, 0xF0, 0x04, 0x25, 1, 2, 3, 4 }), 9u); // SIB + disp32
     EXPECT_EQ(x64({ 0x0F, 0x3A, 0x0F, 0xC0, 0x08 }), 5u);             // PALIGNR mm, mm/m64, imm8
@@ -197,7 +198,11 @@ TEST(BoundaryTest, PrefixBytes_alone_are_not_an_instruction)
      * repeated REX leaves the last one in effect; either way both bytes belong
      * to the instruction. */
     for (const uint8_t p : prefix_bytes) {
-        EXPECT_EQ(x64({ p, p, 0x90 }), 3u);
+        if (p == 0xF0) {
+            EXPECT_EQ(x64({ p, p, 0x90 }), ERR_UNDEFINED);
+        } else {
+            EXPECT_EQ(x64({ p, p, 0x90 }), 3u);
+        }
     }
 
     /* Segment overrides may stack; the last one wins, and all of them count. */
@@ -213,8 +218,12 @@ TEST(BoundaryTest, FifteenByte_limit_is_enforced)
     /* 66 67 F0 F2 26 64 48 B8 + imm64 = 8 prefix bytes + opcode + imm64 = 17. */
     EXPECT_EQ(x64({ 0x66, 0x67, 0xF0, 0xF2, 0x26, 0x64, 0x48, 0xB8, 1, 2, 3, 4, 5, 6, 7 }),
               ERR_UNDEFINED);
+    EXPECT_EQ(x64({ 0x66, 0x67, 0xF0, 0x26, 0x64, 0x48, 0xB8, 1, 2, 3, 4, 5, 6, 7, 8 }),
+              ERR_UNDEFINED); /* LOCK B8 is rejected */
     /* Exactly 15 bytes is still a legal instruction. */
-    EXPECT_EQ(x64({ 0x66, 0x67, 0xF0, 0x26, 0x64, 0x48, 0xB8, 1, 2, 3, 4, 5, 6, 7, 8 }), 15u);
+    EXPECT_EQ(x64({ 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66,
+                    0x66, 0x66, 0x90 }),
+              15u);
 }
 
 TEST(BoundaryTest32, Modrm_implying_SIB_and_disp32)
@@ -239,7 +248,7 @@ TEST(BoundaryTest32, ThreeByte_escapes_are_undefined_in_ia32)
     /* The IA-32 map has no 0F 38 / 0F 3A three-byte escapes; they stay 2-byte
      * opcodes with a ModRM, which is what the baseline did. */
     EXPECT_EQ(x86({ 0x0F, 0x38, 0xF0, 0xF8 }), ERR_UNDEFINED);
-    EXPECT_EQ(x86({ 0x0F, 0x3A, 0x0F }), ERR_UNDEFINED);
+    EXPECT_EQ(x86({ 0x0F, 0x3A, 0x0F }), ERR_INSUFFICIENT);
 }
 
 TEST(BoundaryTest, Empty_and_null_buffers)

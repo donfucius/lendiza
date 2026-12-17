@@ -1,0 +1,12 @@
+{"profile":"long64","bytes":"0f05","expected":"LEN 2","why":"SYSCALL, two-byte escape without ModRM"}
+{"profile":"long64","bytes":"4889d8","expected":"LEN 3","why":"REX.W register MOV"}
+{"profile":"long64","bytes":"4c8d5c2418","expected":"LEN 5","why":"LEA with SIB and disp8"}
+{"profile":"legacy32","bytes":"8d0415","expected":"INCOMPLETE","why":"ModRM selects SIB but the SIB byte is absent"}
+{"profile":"legacy32","bytes":"8d041500000000","expected":"LEN 7","why":"32-bit LEA with SIB and disp32"}
+{"profile":"long64","bytes":"8dc0","expected":"INVALID","why":"LEA with register-form ModRM is rejected"}
+{"profile":"legacy32","bytes":"0f","expected":"INCOMPLETE","why":"two-byte opcode escape without its second byte"}
+{"profile":"long64","bytes":"67","expected":"INCOMPLETE","why":"standalone prefix has no opcode"}
+{"profile":"long64","bytes":"c5f877","expected":"LEN 3","why":"VEX2 vzeroupper"}
+{"profile":"long64","bytes":"6666666666666666666666666666666690","expected":"OVERLENGTH","why":"sixteen-byte prefix stack exceeds the architectural ceiling"}
+{"profile":"legacy32","bytes":"8dd8","expected":"INVALID","why":"LEA register form is rejected in 32-bit mode too"}
+{"profile":"long64","bytes":"d9e0","expected":"LEN 2","why":"x87 FCLEX/register form leaves length at two bytes"}

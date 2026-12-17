@@ -1,0 +1,1428 @@
+{
+  "schema": 1,
+  "description": "Pre-alignment Lendiza baseline and Zydis-aligned comparison over a deterministic 8 MiB corpus.",
+  "old_revision": "c6b18a99902c9a0249ce58ea360462ba2f24cfe8",
+  "compiler": "g++.exe (GCC) 15.2.0",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "compiler_flags": {
+    "library": "CMake Release: -O3 -DNDEBUG",
+    "benchmark_driver": "-std=c++20 -O2",
+    "diff_driver": "-std=c++20 -O2"
+  },
+  "corpus": {
+    "name": "synthetic-8MiB",
+    "bytes": 8388608,
+    "bytes_hex": 8388608,
+    "generator": "xorshift64* seed 0x9E3779B97F4A7C15; s^=s>>12; s^=s<<25; s^=s>>27; byte=(s*0x2545F4914F6CDD1D)>>56 (u64 wrap); see bench/bench_decode.cpp synthetic_corpus",
+    "sha256": "526a39f6333a7ef4424242dfe1132d84b00b47c838f565d62a1578ebc7513a7a"
+  },
+  "commands": [
+    "git archive --format=zip -o build/baseline-src.zip HEAD && expand to build/baseline-src",
+    "cmake -S build/baseline-src -B build/baseline-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DLENDIZA_BUILD_TESTS=OFF && cmake --build build/baseline-build --target lendiza",
+    "C:\\Program Files\\JetBrains\\CLion\\bin\\mingw\\bin\\g++.exe -std=c++20 -O2 -I build/baseline-src/include bench/bench_decode.cpp build/baseline-build/liblendiza.a -o build/old-bench.exe",
+    "C:\\Program Files\\JetBrains\\CLion\\bin\\mingw\\bin\\g++.exe -std=c++20 -O2 -I include bench/bench_decode.cpp build-test/liblendiza.a -o build/new-bench.exe",
+    "C:\\Program Files\\JetBrains\\CLion\\bin\\mingw\\bin\\g++.exe -std=c++20 -O2 -I build/baseline-src/include bench/diff_length_driver.cpp build/baseline-build/liblendiza.a -o build/old-driver.exe",
+    "C:\\Program Files\\JetBrains\\CLion\\bin\\mingw\\bin\\g++.exe -std=c++20 -O2 -I include bench/diff_length_driver.cpp build-test/liblendiza.a -o build/new-driver.exe",
+    "C:\\Program Files\\JetBrains\\CLion\\bin\\mingw\\bin\\g++.exe -std=c++17 -O2 -DZYDIS_STATIC_BUILD -DZYAN_STATIC_BUILD -I <zydis>/include -I <zydis>/dependencies/zycore/include tools/zydis_audit_driver.cpp <libZydis.a> <libZycore.a> -o build/zydis-driver.exe",
+    "build/old-driver.exe build/synthetic-8MiB.bin <x64|x86> build/old-<mode>.u32 (and new/zydis equivalents)",
+    "build/old-bench.exe --arch <x64|x86> --iters 60 (and new-bench.exe)"
+  ],
+  "table_bytes": {
+    "old": {
+      "amd64_header": 66608,
+      "x86_header": 56844,
+      "total": 123452
+    },
+    "new": {
+      "zydis_generated_header": 498325
+    }
+  },
+  "benchmark": {
+    "iters": 60,
+    "note": "Wall-clock throughput is machine/load dependent; rerun for comparison. Deterministic decoded/errors/sum_len/fnv fingerprints are stable.",
+    "x64": {
+      "old": {
+        "decoded": 2811097,
+        "errors": 417894,
+        "sum_len": 7970714,
+        "fnv": 4502805043218540171,
+        "best_mib_s": 238.033604,
+        "median_mib_s": 222.810814
+      },
+      "new": {
+        "decoded": 2809796,
+        "errors": 452863,
+        "sum_len": 7935745,
+        "fnv": 16549720398299219220,
+        "best_mib_s": 69.186018,
+        "median_mib_s": 65.836035
+      }
+    },
+    "x86": {
+      "old": {
+        "decoded": 3316542,
+        "errors": 57202,
+        "sum_len": 8331406,
+        "fnv": 4064036696152779171,
+        "best_mib_s": 274.545199,
+        "median_mib_s": 255.515134
+      },
+      "new": {
+        "decoded": 3305550,
+        "errors": 101112,
+        "sum_len": 8287496,
+        "fnv": 15223773818249151999,
+        "best_mib_s": 70.269131,
+        "median_mib_s": 65.901713
+      }
+    },
+    "throughput_note": "The synthetic corpus is random bytes, so nearly every lead is invalid and branches in the tree interpreter are poorly predicted. This is an error-dense worst case, not a realistic instruction-stream throughput claim."
+  },
+  "comparison": {
+    "x64": {
+      "offsets_tested": 8388608,
+      "old_vs_zydis_differences": 110782,
+      "new_vs_zydis_differences": 0,
+      "old_vs_new_differences": 110782,
+      "output_sha256": {
+        "old": "fbe5f37106114198b9fe2370c67f95970f00a58075de75fdeef70a22b56e961f",
+        "new": "4bb7d6b8303f91ce06a9cbebb7a5f1c6f574c5a2090b28c834cbfa9ae1caca5c",
+        "zydis": "4bb7d6b8303f91ce06a9cbebb7a5f1c6f574c5a2090b28c834cbfa9ae1caca5c"
+      },
+      "old_difference_families_by_lead": {
+        "0f_escape_led": 2237,
+        "8f_xop_or_pop_led": 28891,
+        "other_first_byte": 37374,
+        "prefix_or_rex_led": 37948,
+        "vex_or_evex_led": 4332
+      },
+      "old_to_zydis_transitions": [
+        {
+          "old": "2",
+          "zydis": "225",
+          "count": 32632,
+          "witnesses": [
+            {
+              "offset": 167,
+              "bytes": "8c37d00ed1aa1bb79a588f844a0cd6"
+            },
+            {
+              "offset": 261,
+              "bytes": "8f2307f6754f0e2fdf39652342a46f"
+            }
+          ]
+        },
+        {
+          "old": "3",
+          "zydis": "225",
+          "count": 27455,
+          "witnesses": [
+            {
+              "offset": 107,
+              "bytes": "8f519004d41a2e76285813b34fedc5"
+            },
+            {
+              "offset": 205,
+              "bytes": "f072ea42220e05f55803d300bf2d0b"
+            }
+          ]
+        },
+        {
+          "old": "6",
+          "zydis": "225",
+          "count": 16482,
+          "witnesses": [
+            {
+              "offset": 67,
+              "bytes": "8e8f1d85cb1adfb5218ec14022db59"
+            },
+            {
+              "offset": 68,
+              "bytes": "8f1d85cb1adfb5218ec14022db5923"
+            }
+          ]
+        },
+        {
+          "old": "225",
+          "zydis": "2",
+          "count": 9833,
+          "witnesses": [
+            {
+              "offset": 482,
+              "bytes": "dbe4d2cfedd62190172799c0ded963"
+            },
+            {
+              "offset": 1614,
+              "bytes": "dbe461a31269592ec725d3aa6cc3c3"
+            }
+          ]
+        },
+        {
+          "old": "4",
+          "zydis": "225",
+          "count": 8531,
+          "witnesses": [
+            {
+              "offset": 380,
+              "bytes": "f08476954c4ca779a12c647dab8462"
+            },
+            {
+              "offset": 3025,
+              "bytes": "418c7f8ee3ce267608f371f43ba34d"
+            }
+          ]
+        },
+        {
+          "old": "7",
+          "zydis": "225",
+          "count": 5524,
+          "witnesses": [
+            {
+              "offset": 2134,
+              "bytes": "f0dbbdddc2ed83e3eceb9622b60c61"
+            },
+            {
+              "offset": 2153,
+              "bytes": "f069ce7a4f1e82e2f6978aec666af4"
+            }
+          ]
+        },
+        {
+          "old": "225",
+          "zydis": "4",
+          "count": 1800,
+          "witnesses": [
+            {
+              "offset": 3711,
+              "bytes": "c5c5ed0a3ee4cb4bfdcbfb4d837668"
+            },
+            {
+              "offset": 4066,
+              "bytes": "c551d223bb5f1544ad393bcd288865"
+            }
+          ]
+        },
+        {
+          "old": "5",
+          "zydis": "225",
+          "count": 1625,
+          "witnesses": [
+            {
+              "offset": 4061,
+              "bytes": "0fe6745597c551d223bb5f1544ad39"
+            },
+            {
+              "offset": 5932,
+              "bytes": "f0c7f84a7939e6390fe7af1cdf7470"
+            }
+          ]
+        },
+        {
+          "old": "8",
+          "zydis": "225",
+          "count": 1245,
+          "witnesses": [
+            {
+              "offset": 2133,
+              "bytes": "4df0dbbdddc2ed83e3eceb9622b60c"
+            },
+            {
+              "offset": 7075,
+              "bytes": "f20f53b387a9c2fb853d5f1377716b"
+            }
+          ]
+        },
+        {
+          "old": "225",
+          "zydis": "5",
+          "count": 1148,
+          "witnesses": [
+            {
+              "offset": 598,
+              "bytes": "c4a1e1f21aaaad1052aff68250a61b"
+            },
+            {
+              "offset": 25766,
+              "bytes": "c59855503de36c7b063d459fbdb275"
+            }
+          ]
+        },
+        {
+          "old": "225",
+          "zydis": "3",
+          "count": 1114,
+          "witnesses": [
+            {
+              "offset": 15892,
+              "bytes": "45dfccb0f0efc8b1826575943a4cca"
+            },
+            {
+              "offset": 29321,
+              "bytes": "2ed9da88ed2633b030b37610a3e504"
+            }
+          ]
+        },
+        {
+          "old": "225",
+          "zydis": "8",
+          "count": 944,
+          "witnesses": [
+            {
+              "offset": 5059,
+              "bytes": "c58dfd9813a887067e672235ae8ac7"
+            },
+            {
+              "offset": 27755,
+              "bytes": "c5856b9f7a537206a7162ac79bdb44"
+            }
+          ]
+        },
+        {
+          "old": "10",
+          "zydis": "225",
+          "count": 552,
+          "witnesses": [
+            {
+              "offset": 2082,
+              "bytes": "f0a38708e8ac2724d579a3b0141472"
+            },
+            {
+              "offset": 17769,
+              "bytes": "f0a04accd162d622c172b5d9b9e16d"
+            }
+          ]
+        },
+        {
+          "old": "4",
+          "zydis": "6",
+          "count": 401,
+          "witnesses": [
+            {
+              "offset": 5933,
+              "bytes": "c7f84a7939e6390fe7af1cdf747000"
+            },
+            {
+              "offset": 9955,
+              "bytes": "c7f82628eae147ff9ac3e0feb6c56f"
+            }
+          ]
+        },
+        {
+          "old": "225",
+          "zydis": "6",
+          "count": 321,
+          "witnesses": [
+            {
+              "offset": 81107,
+              "bytes": "c5535174454443eccddbb06dc626cb"
+            },
+            {
+              "offset": 116780,
+              "bytes": "c565c65bec198d7b175e6017eb7b4a"
+            }
+          ]
+        },
+        {
+          "old": "225",
+          "zydis": "9",
+          "count": 268,
+          "witnesses": [
+            {
+              "offset": 97199,
+              "bytes": "c50b5ebc12c03fd2c1eedecad74ef3"
+            },
+            {
+              "offset": 113690,
+              "bytes": "c5bb518c16b64ab6c743c0dd3ec844"
+            }
+          ]
+        },
+        {
+          "old": "9",
+          "zydis": "225",
+          "count": 209,
+          "witnesses": [
+            {
+              "offset": 7074,
+              "bytes": "46f20f53b387a9c2fb853d5f137771"
+            },
+            {
+              "offset": 8184,
+              "bytes": "0fc59442e25dca84ed65760da04c76"
+            }
+          ]
+        },
+        {
+          "old": "11",
+          "zydis": "225",
+          "count": 188,
+          "witnesses": [
+            {
+              "offset": 63783,
+              "bytes": "f04ebcf9b4b36f2e824e2a11650f16"
+            },
+            {
+              "offset": 63846,
+              "bytes": "f04aa2b2b24205466c6361bfef01ae"
+            }
+          ]
+        },
+        {
+          "old": "225",
+          "zydis": "7",
+          "count": 145,
+          "witnesses": [
+            {
+              "offset": 227183,
+              "bytes": "0f18a2c049b0272bba82cbd5417808"
+            },
+            {
+              "offset": 275591,
+              "bytes": "36c442893b43fe3e9d46eb77d448bf"
+            }
+          ]
+        },
+        {
+          "old": "5",
+          "zydis": "7",
+          "count": 116,
+          "witnesses": [
+            {
+              "offset": 1564,
+              "bytes": "6646e972cdda7a5db44380776c83a1"
+            },
+            {
+              "offset": 13494,
+              "bytes": "6648350708e18cfb90ca4403deed94"
+            }
+          ]
+        },
+        {
+          "old": "225",
+          "zydis": "10",
+          "count": 76,
+          "witnesses": [
+            {
+              "offset": 297785,
+              "bytes": "c481a8568ceb9f7fe87c2caebd2228"
+            },
+            {
+              "offset": 313269,
+              "bytes": "62b1f5365f8b0bcf11c25536027fae"
+            }
+          ]
+        },
+        {
+          "old": "12",
+          "zydis": "225",
+          "count": 51,
+          "witnesses": [
+            {
+              "offset": 63782,
+              "bytes": "4af04ebcf9b4b36f2e824e2a11650f"
+            },
+            {
+              "offset": 136116,
+              "bytes": "f03e4cbef36d7029f5f6571cedbc92"
+            }
+          ]
+        },
+        {
+          "old": "6",
+          "zydis": "8",
+          "count": 22,
+          "witnesses": [
+            {
+              "offset": 632387,
+              "bytes": "4f6664e91838229498c7c2dd91f336"
+            },
+            {
+              "offset": 898706,
+              "bytes": "4a6666e82f416c45a7494c5b8d69cd"
+            }
+          ]
+        },
+        {
+          "old": "3",
+          "zydis": "7",
+          "count": 21,
+          "witnesses": [
+            {
+              "offset": 249573,
+              "bytes": "0fc79b7347a804a238a343dcc7b98e"
+            },
+            {
+              "offset": 376165,
+              "bytes": "0fc7b5cc77d7725776a7fd7e06f773"
+            }
+          ]
+        },
+        {
+          "old": "3",
+          "zydis": "4",
+          "count": 20,
+          "witnesses": [
+            {
+              "offset": 1467293,
+              "bytes": "0fc75ab91543a7c11e2de5e9c47584"
+            },
+            {
+              "offset": 2026037,
+              "bytes": "0fc77a940ab148da613afe17497b20"
+            }
+          ]
+        },
+        {
+          "old": "4",
+          "zydis": "8",
+          "count": 11,
+          "witnesses": [
+            {
+              "offset": 376164,
+              "bytes": "410fc7b5cc77d7725776a7fd7e06f7"
+            },
+            {
+              "offset": 1700604,
+              "bytes": "0fbab649eed2ed61ef4ff94e590eca"
+            }
+          ]
+        },
+        {
+          "old": "4",
+          "zydis": "5",
+          "count": 10,
+          "witnesses": [
+            {
+              "offset": 331357,
+              "bytes": "0fba78d7b2b28cd5a895c2a33b78c4"
+            },
+            {
+              "offset": 586371,
+              "bytes": "0fba7fdee4b419f794a458277e8b28"
+            }
+          ]
+        },
+        {
+          "old": "7",
+          "zydis": "9",
+          "count": 8,
+          "witnesses": [
+            {
+              "offset": 767366,
+              "bytes": "664f815870269cda766fd2213f32b0"
+            },
+            {
+              "offset": 898705,
+              "bytes": "4d4a6666e82f416c45a7494c5b8d69"
+            }
+          ]
+        },
+        {
+          "old": "13",
+          "zydis": "225",
+          "count": 5,
+          "witnesses": [
+            {
+              "offset": 2163387,
+              "bytes": "42664ff0a35a099ef42a71c5796e35"
+            },
+            {
+              "offset": 2921526,
+              "bytes": "48f0f3f2a3e6a37a4808ebaec0e942"
+            }
+          ]
+        },
+        {
+          "old": "225",
+          "zydis": "11",
+          "count": 4,
+          "witnesses": [
+            {
+              "offset": 2570136,
+              "bytes": "62636d42719f2e107ef9cb9267f0ac"
+            },
+            {
+              "offset": 6803032,
+              "bytes": "c463295f14ad484a403ade4874e77d"
+            }
+          ]
+        },
+        {
+          "old": "10",
+          "zydis": "12",
+          "count": 2,
+          "witnesses": [
+            {
+              "offset": 2610167,
+              "bytes": "664cc7811f980b6b22c015c51a07f4"
+            },
+            {
+              "offset": 5791598,
+              "bytes": "664d69b0bcf972045a9416e1ea30da"
+            }
+          ]
+        },
+        {
+          "old": "2",
+          "zydis": "7",
+          "count": 2,
+          "witnesses": [
+            {
+              "offset": 929120,
+              "bytes": "8f2878a26d48f9998932f7b9cbcfb5"
+            },
+            {
+              "offset": 1947784,
+              "bytes": "8f0838cd0421a24d617b2c0716eaa9"
+            }
+          ]
+        },
+        {
+          "old": "3",
+          "zydis": "5",
+          "count": 2,
+          "witnesses": [
+            {
+              "offset": 1227593,
+              "bytes": "0fc76c6ff96468254e59e5b25b44e7"
+            },
+            {
+              "offset": 7945994,
+              "bytes": "0fc74c9cf6aeb62ee159f31b789e36"
+            }
+          ]
+        },
+        {
+          "old": "3",
+          "zydis": "6",
+          "count": 2,
+          "witnesses": [
+            {
+              "offset": 3673126,
+              "bytes": "8f687886208da84fa32aea98b2ed04"
+            },
+            {
+              "offset": 3969904,
+              "bytes": "8f69089b7013c6ecc322353c1b01d7"
+            }
+          ]
+        },
+        {
+          "old": "3",
+          "zydis": "8",
+          "count": 2,
+          "witnesses": [
+            {
+              "offset": 959196,
+              "bytes": "0fc7ac11601b8330324ecc269b13f2"
+            },
+            {
+              "offset": 5733732,
+              "bytes": "0fc7ac6a9ea8f3050317f1ca6fec34"
+            }
+          ]
+        },
+        {
+          "old": "5",
+          "zydis": "6",
+          "count": 2,
+          "witnesses": [
+            {
+              "offset": 331356,
+              "bytes": "260fba78d7b2b28cd5a895c2a33b78"
+            },
+            {
+              "offset": 6163990,
+              "bytes": "430fba7ab712a53351eee4d6c3956c"
+            }
+          ]
+        },
+        {
+          "old": "6",
+          "zydis": "5",
+          "count": 2,
+          "witnesses": [
+            {
+              "offset": 2030555,
+              "bytes": "8f890096c1c1746e41ec1b3474d3fe"
+            },
+            {
+              "offset": 2041164,
+              "bytes": "8fa9309bc51338fcd9e783557c8a57"
+            }
+          ]
+        },
+        {
+          "old": "14",
+          "zydis": "225",
+          "count": 1,
+          "witnesses": [
+            {
+              "offset": 7498648,
+              "bytes": "4165f04069b09d821141787e6b87de"
+            }
+          ]
+        },
+        {
+          "old": "2",
+          "zydis": "10",
+          "count": 1,
+          "witnesses": [
+            {
+              "offset": 5946162,
+              "bytes": "8fe848cfa5e4270dad8dd8c28f6337"
+            }
+          ]
+        },
+        {
+          "old": "4",
+          "zydis": "9",
+          "count": 1,
+          "witnesses": [
+            {
+              "offset": 5733731,
+              "bytes": "440fc7ac6a9ea8f3050317f1ca6fec"
+            }
+          ]
+        },
+        {
+          "old": "5",
+          "zydis": "9",
+          "count": 1,
+          "witnesses": [
+            {
+              "offset": 3776242,
+              "bytes": "4e0fbaaa2ad7abe4334a677d63d39b"
+            }
+          ]
+        },
+        {
+          "old": "6",
+          "zydis": "7",
+          "count": 1,
+          "witnesses": [
+            {
+              "offset": 6202302,
+              "bytes": "8f8840cf6b45bc17fcd0265bb7f83b"
+            }
+          ]
+        },
+        {
+          "old": "6",
+          "zydis": "9",
+          "count": 1,
+          "witnesses": [
+            {
+              "offset": 7944850,
+              "bytes": "8fa9409ab58f3421ecf767d1c8b06d"
+            }
+          ]
+        },
+        {
+          "old": "8",
+          "zydis": "10",
+          "count": 1,
+          "witnesses": [
+            {
+              "offset": 5823968,
+              "bytes": "42664a81752ad73023dc3cca1bde63"
+            }
+          ]
+        }
+      ],
+      "explanation": "Zydis treats the returned E1 class as the public oracle for invalid/overlength. Old differences are retained as the pre-alignment baseline exceptions, not accepted mismatches of the new decoder."
+    },
+    "x86": {
+      "offsets_tested": 8388608,
+      "old_vs_zydis_differences": 163652,
+      "new_vs_zydis_differences": 0,
+      "old_vs_new_differences": 163652,
+      "output_sha256": {
+        "old": "87ca3faf0780f91f5de35c79a24409b6813c1b10ae0ef9c3eb1f4f893476cf44",
+        "new": "e4efcf0c457a8ad23cbd18dba34ab63f363eb1815dcad2287c02bbb68f15633d",
+        "zydis": "e4efcf0c457a8ad23cbd18dba34ab63f363eb1815dcad2287c02bbb68f15633d"
+      },
+      "old_difference_families_by_lead": {
+        "0f_escape_led": 4818,
+        "6b_6c_group3": 32776,
+        "8f_xop_or_pop_led": 28891,
+        "other_first_byte": 35726,
+        "prefix_or_rex_led": 36442,
+        "vex_or_evex_led": 24999
+      },
+      "old_to_zydis_transitions": [
+        {
+          "old": "2",
+          "zydis": "225",
+          "count": 60575,
+          "witnesses": [
+            {
+              "offset": 84,
+              "bytes": "f0604ed5220f780431f2f96e783b7a"
+            },
+            {
+              "offset": 167,
+              "bytes": "8c37d00ed1aa1bb79a588f844a0cd6"
+            }
+          ]
+        },
+        {
+          "old": "3",
+          "zydis": "225",
+          "count": 26020,
+          "witnesses": [
+            {
+              "offset": 107,
+              "bytes": "8f519004d41a2e76285813b34fedc5"
+            },
+            {
+              "offset": 205,
+              "bytes": "f072ea42220e05f55803d300bf2d0b"
+            }
+          ]
+        },
+        {
+          "old": "6",
+          "zydis": "225",
+          "count": 16809,
+          "witnesses": [
+            {
+              "offset": 67,
+              "bytes": "8e8f1d85cb1adfb5218ec14022db59"
+            },
+            {
+              "offset": 68,
+              "bytes": "8f1d85cb1adfb5218ec14022db5923"
+            }
+          ]
+        },
+        {
+          "old": "2",
+          "zydis": "3",
+          "count": 14236,
+          "witnesses": [
+            {
+              "offset": 184,
+              "bytes": "6bc201c8bcea5aca9c01117e0900c1"
+            },
+            {
+              "offset": 567,
+              "bytes": "6befd2abc721fe80f9658582b7f2d9"
+            }
+          ]
+        },
+        {
+          "old": "225",
+          "zydis": "2",
+          "count": 10338,
+          "witnesses": [
+            {
+              "offset": 482,
+              "bytes": "dbe4d2cfedd62190172799c0ded963"
+            },
+            {
+              "offset": 1614,
+              "bytes": "dbe461a31269592ec725d3aa6cc3c3"
+            }
+          ]
+        },
+        {
+          "old": "3",
+          "zydis": "4",
+          "count": 8777,
+          "witnesses": [
+            {
+              "offset": 2888,
+              "bytes": "6b577f922baceb3b7fb4c8b0cb8df6"
+            },
+            {
+              "offset": 3471,
+              "bytes": "6b63bef31dd9b9f16ce709d14b44f1"
+            }
+          ]
+        },
+        {
+          "old": "6",
+          "zydis": "7",
+          "count": 8295,
+          "witnesses": [
+            {
+              "offset": 2212,
+              "bytes": "6bb2db2e8565b662c183314223d912"
+            },
+            {
+              "offset": 4582,
+              "bytes": "6b9a1565ae0f0151861a5e1c3bbfcb"
+            }
+          ]
+        },
+        {
+          "old": "4",
+          "zydis": "225",
+          "count": 5473,
+          "witnesses": [
+            {
+              "offset": 380,
+              "bytes": "f08476954c4ca779a12c647dab8462"
+            },
+            {
+              "offset": 1473,
+              "bytes": "f082ed80c6f6df3a15685ff59793c5"
+            }
+          ]
+        },
+        {
+          "old": "7",
+          "zydis": "225",
+          "count": 4539,
+          "witnesses": [
+            {
+              "offset": 2134,
+              "bytes": "f0dbbdddc2ed83e3eceb9622b60c61"
+            },
+            {
+              "offset": 2153,
+              "bytes": "f069ce7a4f1e82e2f6978aec666af4"
+            }
+          ]
+        },
+        {
+          "old": "7",
+          "zydis": "8",
+          "count": 1594,
+          "witnesses": [
+            {
+              "offset": 2642,
+              "bytes": "6b84a9c4385dfa1229bee04e4f0429"
+            },
+            {
+              "offset": 8549,
+              "bytes": "266babc6e63845fc06b4008c80e9eb"
+            }
+          ]
+        },
+        {
+          "old": "4",
+          "zydis": "5",
+          "count": 1555,
+          "witnesses": [
+            {
+              "offset": 789,
+              "bytes": "6b5cfd5f4550020b4324a0344cbccc"
+            },
+            {
+              "offset": 6017,
+              "bytes": "666b79072f949e42d01d4048303ce7"
+            }
+          ]
+        },
+        {
+          "old": "225",
+          "zydis": "3",
+          "count": 1141,
+          "witnesses": [
+            {
+              "offset": 29321,
+              "bytes": "2ed9da88ed2633b030b37610a3e504"
+            },
+            {
+              "offset": 43679,
+              "bytes": "0f19e972d16bc99fcf9692ba986554"
+            }
+          ]
+        },
+        {
+          "old": "8",
+          "zydis": "225",
+          "count": 929,
+          "witnesses": [
+            {
+              "offset": 649,
+              "bytes": "f0c584694ca5a2a06f5d58d34c945a"
+            },
+            {
+              "offset": 7075,
+              "bytes": "f20f53b387a9c2fb853d5f1377716b"
+            }
+          ]
+        },
+        {
+          "old": "5",
+          "zydis": "225",
+          "count": 884,
+          "witnesses": [
+            {
+              "offset": 4061,
+              "bytes": "0fe6745597c551d223bb5f1544ad39"
+            },
+            {
+              "offset": 13665,
+              "bytes": "65f06575a049813f30a24bd8db2d00"
+            }
+          ]
+        },
+        {
+          "old": "2",
+          "zydis": "4",
+          "count": 416,
+          "witnesses": [
+            {
+              "offset": 3711,
+              "bytes": "c5c5ed0a3ee4cb4bfdcbfb4d837668"
+            },
+            {
+              "offset": 75134,
+              "bytes": "c5dde8cd795b58ace07f7985514c82"
+            }
+          ]
+        },
+        {
+          "old": "225",
+          "zydis": "7",
+          "count": 391,
+          "witnesses": [
+            {
+              "offset": 37746,
+              "bytes": "0f1988ac62b706a3c3bda460de11c4"
+            },
+            {
+              "offset": 40901,
+              "bytes": "0f1f1d6025610de9f9f52dcab0a7f3"
+            }
+          ]
+        },
+        {
+          "old": "225",
+          "zydis": "4",
+          "count": 386,
+          "witnesses": [
+            {
+              "offset": 89,
+              "bytes": "0f780431f2f96e783b7a0f2981a909"
+            },
+            {
+              "offset": 29320,
+              "bytes": "642ed9da88ed2633b030b37610a3e5"
+            }
+          ]
+        },
+        {
+          "old": "2",
+          "zydis": "8",
+          "count": 252,
+          "witnesses": [
+            {
+              "offset": 44985,
+              "bytes": "c5d5deb13b14c9a1e9998007ac0901"
+            },
+            {
+              "offset": 118709,
+              "bytes": "c5e1f293293e04d3c29b5b59a63878"
+            }
+          ]
+        },
+        {
+          "old": "2",
+          "zydis": "5",
+          "count": 249,
+          "witnesses": [
+            {
+              "offset": 29130,
+              "bytes": "c5d95e7a3bb84921ffe53122b5783e"
+            },
+            {
+              "offset": 41314,
+              "bytes": "c5e9635399b2342e617edeca582749"
+            }
+          ]
+        },
+        {
+          "old": "225",
+          "zydis": "6",
+          "count": 143,
+          "witnesses": [
+            {
+              "offset": 5933,
+              "bytes": "c7f84a7939e6390fe7af1cdf747000"
+            },
+            {
+              "offset": 9955,
+              "bytes": "c7f82628eae147ff9ac3e0feb6c56f"
+            }
+          ]
+        },
+        {
+          "old": "5",
+          "zydis": "6",
+          "count": 98,
+          "witnesses": [
+            {
+              "offset": 97455,
+              "bytes": "f36b7cd4d8bee727ba8fd209a8f5af"
+            },
+            {
+              "offset": 140145,
+              "bytes": "26676b73d1ce011825eac5d909f2cd"
+            }
+          ]
+        },
+        {
+          "old": "225",
+          "zydis": "5",
+          "count": 80,
+          "witnesses": [
+            {
+              "offset": 229677,
+              "bytes": "0f7864c0a4b8109ab1775988cef9ae"
+            },
+            {
+              "offset": 337317,
+              "bytes": "650f1f6f223ba2d38709a1ede8d37a"
+            }
+          ]
+        },
+        {
+          "old": "9",
+          "zydis": "225",
+          "count": 79,
+          "witnesses": [
+            {
+              "offset": 72976,
+              "bytes": "f06944a65a5ad9a8fe9e2ee990685d"
+            },
+            {
+              "offset": 88193,
+              "bytes": "f20f649c6d79e0a51d28de98fde2b4"
+            }
+          ]
+        },
+        {
+          "old": "8",
+          "zydis": "9",
+          "count": 70,
+          "witnesses": [
+            {
+              "offset": 78300,
+              "bytes": "26366b9967c0ae3c870a5e80fe46e1"
+            },
+            {
+              "offset": 115965,
+              "bytes": "2e646ba6b63a95b1ef0544d66dffc4"
+            }
+          ]
+        },
+        {
+          "old": "225",
+          "zydis": "8",
+          "count": 68,
+          "witnesses": [
+            {
+              "offset": 411949,
+              "bytes": "3e0f78a3e775a67ff185b4a4496fee"
+            },
+            {
+              "offset": 450556,
+              "bytes": "0f78247de23ebd6d280942662750da"
+            }
+          ]
+        },
+        {
+          "old": "2",
+          "zydis": "9",
+          "count": 63,
+          "witnesses": [
+            {
+              "offset": 135950,
+              "bytes": "c5e0169c9bdc27d1b4bc2056349162"
+            },
+            {
+              "offset": 524421,
+              "bytes": "c4e14d558b40e3fa5f4d0c275d5e89"
+            }
+          ]
+        },
+        {
+          "old": "2",
+          "zydis": "6",
+          "count": 58,
+          "witnesses": [
+            {
+              "offset": 171693,
+              "bytes": "c4c22d015a27248a550003d5b6959d"
+            },
+            {
+              "offset": 246884,
+              "bytes": "c5ca2a4424c9b49fc2d3c56abef48a"
+            }
+          ]
+        },
+        {
+          "old": "11",
+          "zydis": "225",
+          "count": 40,
+          "witnesses": [
+            {
+              "offset": 221918,
+              "bytes": "f069b974fe744a3119deaa797f9e6b"
+            },
+            {
+              "offset": 743644,
+              "bytes": "f0f78b6390d542faeecdaba59e9190"
+            }
+          ]
+        },
+        {
+          "old": "2",
+          "zydis": "7",
+          "count": 15,
+          "witnesses": [
+            {
+              "offset": 929120,
+              "bytes": "8f2878a26d48f9998932f7b9cbcfb5"
+            },
+            {
+              "offset": 1667574,
+              "bytes": "62e11eae5c5a7ce02e5549fd80479a"
+            }
+          ]
+        },
+        {
+          "old": "2",
+          "zydis": "10",
+          "count": 13,
+          "witnesses": [
+            {
+              "offset": 739845,
+              "bytes": "62c135aff2b13719aa3bf75d4dfdb9"
+            },
+            {
+              "offset": 1366974,
+              "bytes": "c4c101f184f7900ea28dfae4896174"
+            }
+          ]
+        },
+        {
+          "old": "12",
+          "zydis": "225",
+          "count": 10,
+          "witnesses": [
+            {
+              "offset": 1297869,
+              "bytes": "f0693c85e8300ebece881bc1a263cf"
+            },
+            {
+              "offset": 4559909,
+              "bytes": "f0698485126efaf785132412ead8c9"
+            }
+          ]
+        },
+        {
+          "old": "3",
+          "zydis": "6",
+          "count": 10,
+          "witnesses": [
+            {
+              "offset": 788062,
+              "bytes": "67c5f16465d37581d4f51492de5c85"
+            },
+            {
+              "offset": 2301052,
+              "bytes": "64c5f9e814bbcd41cd7eed70034fc0"
+            }
+          ]
+        },
+        {
+          "old": "4",
+          "zydis": "8",
+          "count": 8,
+          "witnesses": [
+            {
+              "offset": 1700604,
+              "bytes": "0fbab649eed2ed61ef4ff94e590eca"
+            },
+            {
+              "offset": 1857832,
+              "bytes": "0fbaa23ab5fa5c740e4f346f85c5c5"
+            }
+          ]
+        },
+        {
+          "old": "3",
+          "zydis": "5",
+          "count": 7,
+          "witnesses": [
+            {
+              "offset": 558372,
+              "bytes": "65c5cd65d3e4cec2473d752259cda8"
+            },
+            {
+              "offset": 3183130,
+              "bytes": "2ec5ec5607fb2a0d0f63a70c76b614"
+            }
+          ]
+        },
+        {
+          "old": "3",
+          "zydis": "9",
+          "count": 7,
+          "witnesses": [
+            {
+              "offset": 2778335,
+              "bytes": "2ec5e975a650b4f2147ea8e437ce5e"
+            },
+            {
+              "offset": 3104092,
+              "bytes": "3ec5c7518f27f62ed6f7ff90e4f556"
+            }
+          ]
+        },
+        {
+          "old": "10",
+          "zydis": "225",
+          "count": 6,
+          "witnesses": [
+            {
+              "offset": 50021,
+              "bytes": "f066f78602d9bd5b08a6f6755b62c2"
+            },
+            {
+              "offset": 1226353,
+              "bytes": "f0f3c08c54a25c392b41accb463060"
+            }
+          ]
+        },
+        {
+          "old": "9",
+          "zydis": "10",
+          "count": 4,
+          "witnesses": [
+            {
+              "offset": 1176647,
+              "bytes": "3e3e6ba4674b7469723a55f3ec36ab"
+            },
+            {
+              "offset": 2608613,
+              "bytes": "3e0fc404d558516a8645381e06880b"
+            }
+          ]
+        },
+        {
+          "old": "225",
+          "zydis": "9",
+          "count": 3,
+          "witnesses": [
+            {
+              "offset": 450555,
+              "bytes": "360f78247de23ebd6d280942662750"
+            },
+            {
+              "offset": 3677152,
+              "bytes": "64260f0d8e2fb8002fd363d4f510e8"
+            }
+          ]
+        },
+        {
+          "old": "3",
+          "zydis": "7",
+          "count": 2,
+          "witnesses": [
+            {
+              "offset": 4154681,
+              "bytes": "65c4e15968755cfd36c11b0dabf587"
+            },
+            {
+              "offset": 5722581,
+              "bytes": "67c5e05f98994aa4949d2fa4cd7863"
+            }
+          ]
+        },
+        {
+          "old": "4",
+          "zydis": "6",
+          "count": 2,
+          "witnesses": [
+            {
+              "offset": 1496927,
+              "bytes": "0fba6cb2366efa0282ce7f4ec7053c"
+            },
+            {
+              "offset": 4670908,
+              "bytes": "0fba7cb009af1b29c43848df2dc914"
+            }
+          ]
+        },
+        {
+          "old": "6",
+          "zydis": "5",
+          "count": 2,
+          "witnesses": [
+            {
+              "offset": 2030555,
+              "bytes": "8f890096c1c1746e41ec1b3474d3fe"
+            },
+            {
+              "offset": 2041164,
+              "bytes": "8fa9309bc51338fcd9e783557c8a57"
+            }
+          ]
+        },
+        {
+          "old": "10",
+          "zydis": "11",
+          "count": 1,
+          "witnesses": [
+            {
+              "offset": 2608612,
+              "bytes": "3e3e0fc404d558516a8645381e0688"
+            }
+          ]
+        },
+        {
+          "old": "13",
+          "zydis": "225",
+          "count": 1,
+          "witnesses": [
+            {
+              "offset": 5197050,
+              "bytes": "2ef06994e644cdc1f00240d762bb87"
+            }
+          ]
+        },
+        {
+          "old": "2",
+          "zydis": "11",
+          "count": 1,
+          "witnesses": [
+            {
+              "offset": 6188602,
+              "bytes": "62e2252d2784982999d253b3cd5da6"
+            }
+          ]
+        },
+        {
+          "old": "3",
+          "zydis": "10",
+          "count": 1,
+          "witnesses": [
+            {
+              "offset": 7666315,
+              "bytes": "64c5d95cbc066dde4b2afb5599301d"
+            }
+          ]
+        },
+        {
+          "old": "6",
+          "zydis": "9",
+          "count": 1,
+          "witnesses": [
+            {
+              "offset": 7944850,
+              "bytes": "8fa9409ab58f3421ecf767d1c8b06d"
+            }
+          ]
+        }
+      ],
+      "explanation": "Zydis treats the returned E1 class as the public oracle for invalid/overlength. Old differences are retained as the pre-alignment baseline exceptions, not accepted mismatches of the new decoder."
+    }
+  }
+}

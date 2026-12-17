@@ -55,7 +55,7 @@ size_t group_imm(uint8_t opc, uint8_t modrm, bool has_66, bool rex_w, size_t& er
         if (reg == 0u) {
             return 1;                                  /* Group 4: MOV r/m8, imm8 */
         }
-        if (reg == 7u && mod == 3u) {
+        if (reg == 7u && mod == 3u && (modrm & 7u) == 0u) {
             return 1;
         }
         err = ERR_UNDEFINED;
@@ -64,8 +64,8 @@ size_t group_imm(uint8_t opc, uint8_t modrm, bool has_66, bool rex_w, size_t& er
         if (reg == 0u) {
             return has_66 ? 2u : 4u;                   /* Group 4: MOV r/m, Iz */
         }
-        if (reg == 7u && mod == 3u) {
-            return 2;
+        if (reg == 7u && mod == 3u && (modrm & 7u) == 0u) {
+            return has_66 ? 2u : 4u;
         }
         err = ERR_UNDEFINED;
         return 0;
@@ -80,7 +80,7 @@ size_t group_imm(uint8_t opc, uint8_t modrm, bool has_66, bool rex_w, size_t& er
         err = ERR_UNDEFINED;
         return 0;
     case 0xFF:
-        if (reg == 7u) {
+        if (reg == 7u || (mod == 3u && (reg == 3u || reg == 5u))) {
             err = ERR_UNDEFINED;                       /* invalid extension */
             return 0;
         }

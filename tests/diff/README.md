@@ -75,23 +75,31 @@ ctest entry invokes.
   Multi-instruction cases without per-instruction sizes are skipped (37), as
   are 16-bit-mode cases (22) — lendiza targets 32/64-bit only.
 
-## Current results (2026-10-28)
+## Current results (2026-12-18, aligned decoder)
 
 - 356 streams / 384 sized steps from 13 capstone files + 63 zydis cases
   (39 exact duplicates across files deduped).
-- **Agreement: 343/384 (89.3%); suspect mismatches: 0.**
-- The 41 by-design divergences, all traced to a documented policy or a
-  data artifact:
+- **Agreement: 369/384 (96.1%); reviewed divergences: 12; unreached later
+  steps after a boundary divergence: 3; suspect mismatches: 0.**
+- The 12 reviewed divergences and 3 unreached steps are retained fixture
+  differences against the pinned Zydis 4.1.1 alignment. They are classified
+  explicitly rather than treated as live decoder policy:
 
 | bucket | n | explanation |
 |---|---:|---|
-| `row-0f-0d` | 28 | `0F 0D/0E/0F` (PREFETCH/EMMS/3DNow!) are not decoded; asserted undefined in `TwoByteOpcodeTest` (scope gap, same policy as xendiza) |
-| `vex-evex` | 5 | EVEX (`0x62`) encodings are not decoded in long mode and return `0xE1` (README "Prefix semantics"; unit-tested) |
-| `branch-66-amd` | 3 | lendiza shrinks `rel32→rel16` under `0x66` in 64-bit (AMD-style, pinned by `Prefix66Test.CALL_0xE8_relz`); zydis default and these `x86_jcc_mode.yaml` vectors ignore the prefix (Intel SDM) |
-| `rex2` | 2 | AMD REX2/APX prefix (`0xD5`) not decoded; two zydis regression cases use it (`.out` shows `[ENC: REX2]`) |
-| `ia32-vex-lds` | 1 | in IA-32, `C5` decodes as legacy `LDS` by policy (README: "In IA-32 those bytes are ordinary opcodes"); capstone reads VEX when the legacy form would be `#UD` (mod=11) |
-| `tsx-xbegin` | 1 | `C7 /7` mod=11 (`XBEGIN`, TSX) not modeled; zydis decodes it even without the mandatory `F3` |
-| `derived-bytes` | 1 | expectation is the total byte count of a single-instruction case whose real encoding is shorter — `x86-mandatory-prefixes.yaml#13` (`F3 3E 66 67 0F A4 84 17 ...`): 16-bit addressing (`0x67` in IA-32) makes mod=10 a disp16, so lendiza's 10 is correct and the buffer carries a trailing byte |
+| `branch-66-zydis` | 5 | Five Capstone `x86_jcc_mode.yaml` AMD-style vectors expect `66`-prefixed long-mode near Jcc to use rel16 (size 5 under the prefix). The aligned decoder follows pinned Zydis, which keeps rel32: two complete vectors return 7 instead of 5, and two 5-byte vectors return `E0` because rel32 bytes are absent. Three later `size=1` steps are unreached after the first boundary differs (`compare.py` stops that stream rather than decoding shifted bytes). |
+| `evex-fixture` | 4 | Upstream Zydis fixtures `default_054`–`default_057` expect length 6, but the pinned Zydis 4.1.1 oracle returns `INVALID` for all four byte sequences. Valid EVEX paths are decoded and audited; these explicit fixture IDs are retained as unreviewed-by-golden deltas. |
+| `rex2-fixture` | 2 | Upstream Zydis fixtures `default_051`/`default_052` expect REX2 lengths 9/5, while the pinned Zydis 4.1.1 oracle returns `INVALID` for both (`0xD5` forms). REX2 remains outside the pinned decoder's accepted paths. |
+| `derived-bytes` | 1 | `x86-mandatory-prefixes.yaml#13` expectation is the total byte count of a single-instruction case whose real encoding is shorter (`F3 3E 66 67 0F A4 84 17 ...`): 16-bit addressing (`0x67` in IA-32) makes mod=10 a disp16, so length 10 is correct and the buffer carries one trailing byte. |
+
+The old scope-gap buckets (`row-0f-0d`, `vex-evex`, `ia32-vex-lds`,
+`tsx-xbegin`, and `branch-66-amd`) are removed. 3DNow!, VEX/EVEX/valid XOP,
+XBEGIN and legacy-mode VEX-prefix decisions now follow the generated Zydis
+tree; a new `E1` or wrong length in those families is a suspect mismatch, not a
+reviewed exception. `compare.py` keeps the remaining four buckets and the six
+rejected fixture IDs explicit, so a fresh failure cannot hide under a broad
+family policy. The pre-alignment full corpus audit is in
+`bench/zydis_alignment_baseline.json`.
 
 ## License note
 

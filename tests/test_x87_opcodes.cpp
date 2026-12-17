@@ -163,9 +163,12 @@ TEST(X87OpcodeTest, Memory_operand_with_displacements)
 
 TEST(X87OpcodeTest, Undefined_register_encodings_are_rejected)
 {
-    /* D9 /D1-DF, E2, E3, E6, E7, EF have no x87 encoding. */
+    /* D9 D1, E2, EF have no x87 encoding.  D9 DF is the documented FISTP
+     * extended-precision memory form whose ModRM selects /7 (register form
+     * yields the decode rejection below). */
     EXPECT_EQ(x64({ 0xD9, 0xD1 }), ERR_UNDEFINED);
-    EXPECT_EQ(x64({ 0xD9, 0xDF }), ERR_UNDEFINED);
+    EXPECT_EQ(x64({ 0xD9, 0xDF }), 2u);
+    EXPECT_EQ(x64({ 0xD9, 0xDF, 0 }), 2u);
     EXPECT_EQ(x64({ 0xD9, 0xE2 }), ERR_UNDEFINED);
     EXPECT_EQ(x64({ 0xD9, 0xEF }), ERR_UNDEFINED);
     /* 0xDA /5 (E8-DF band) is a defined comparison form. */

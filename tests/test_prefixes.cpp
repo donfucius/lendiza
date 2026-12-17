@@ -88,7 +88,7 @@ TEST(PrefixTest, REX_after_the_opcode_is_not_a_prefix)
 
 TEST(PrefixTest, Lock_and_rep_are_counted)
 {
-    EXPECT_EQ(x64({ 0xF0, 0x90 }), 2u);   // LOCK XCHG? (legacy prefix + NOP)
+    EXPECT_EQ(x64({ 0xF0, 0x90 }), ERR_UNDEFINED); // LOCK is invalid on NOP/PAUSE
     EXPECT_EQ(x64({ 0xF2, 0xA5 }), 2u);   // REPNE STOSD family form
     EXPECT_EQ(x64({ 0xF3, 0xA5 }), 2u);   // REP MOVSD
     EXPECT_EQ(x64({ 0xF3, 0x0F, 0x1E, 0xFA }), 4u); // ENDBR64
@@ -96,9 +96,10 @@ TEST(PrefixTest, Lock_and_rep_are_counted)
 
 TEST(PrefixTest, Duplicate_lock_or_rep_counts_toward_length)
 {
-    /* The CPU holds one slot per prefix type, so repeats overwrite rather than
-     * fault; every repeat byte still belongs to the instruction. */
-    EXPECT_EQ(x64({ 0xF0, 0xF0, 0x90 }), 3u);
+    /* Repeats of repeat/segment prefixes all belong to the instruction.
+     * A trailing LOCK on an instruction that does not accept it stays an
+     * error; Zydis does not discard the last F0. */
+    EXPECT_EQ(x64({ 0xF0, 0xF0, 0x90 }), ERR_UNDEFINED);
     EXPECT_EQ(x64({ 0xF3, 0xF2, 0x90 }), 3u);
     EXPECT_EQ(x64({ 0xF2, 0xF3, 0x90 }), 3u);
     EXPECT_EQ(x64({ 0xF3, 0xF3, 0x90 }), 3u);
@@ -117,17 +118,18 @@ TEST(PrefixTest, Prefix_ordering_matters_only_for_REX)
     /* The same seven prefixes in two orders, which no longer agree: order only
      * decides whether the REX still applies. */
 
-    /* REX last: it widens the immediate to 64 bits, so 7 + 1 + 8 = 16 bytes -
-     * longer than any legal instruction, rejected whichever order. */
+    /* All variants exceed the fifteen-byte architectural limit (or select an
+     * illegal LOCK combination), so every one is rejected. */
     EXPECT_EQ(x64({ 0x64, 0x66, 0x67, 0xF0, 0xF2, 0x26, 0x48, 0xB8, 1, 2, 3, 4, 5, 6, 7, 8 }),
               ERR_UNDEFINED);
 
-    /* REX first: the 0x66 that follows voids it, so the immediate is 16 bits and
-     * the whole thing fits in 7 + 1 + 2 = 10 bytes. Measured on hardware. */
-    EXPECT_EQ(x64({ 0x48, 0x26, 0xF2, 0xF0, 0x67, 0x66, 0x65, 0xB8, 1, 2, 3, 4, 5, 6, 7, 8 }), 10u);
+    /* REX first: the following 0x66 carries no effect on MOV in 64-bit mode here,
+     * but the illegal LOCK combination is validated against the selected opcode. */
+    EXPECT_EQ(x64({ 0x48, 0x26, 0xF2, 0xF0, 0x67, 0x66, 0x65, 0xB8, 1, 2, 3, 4, 5, 6, 7, 8 }),
+              ERR_UNDEFINED);
 
-    /* Six of them plus an 8-byte immediate is exactly 15 bytes: still legal. */
-    EXPECT_EQ(x64({ 0x66, 0x67, 0xF0, 0xF2, 0x26, 0x48, 0xB8, 1, 2, 3, 4, 5, 6, 7, 8 }), 15u);
+    EXPECT_EQ(x64({ 0x66, 0x67, 0xF0, 0xF2, 0x26, 0x48, 0xB8, 1, 2, 3, 4, 5, 6, 7, 8 }),
+              ERR_UNDEFINED);
 }
 
 TEST(PrefixTest, ZeroF_is_an_escape_not_a_consumed_prefix)
@@ -141,12 +143,12 @@ TEST(PrefixTest, ZeroF_is_an_escape_not_a_consumed_prefix)
 // VEX / EVEX.
 // -----------------------------------------------------------------------------
 
-TEST(PrefixTest, Vex_and_evex_are_reported_as_undefined)
+TEST(PrefixTest, Vex_and_evex_lengths_match_reference)
 {
-    EXPECT_EQ(x64({ 0xC5, 0xF8, 0x29, 0xC0 }), ERR_UNDEFINED);       // VEX.128
-    EXPECT_EQ(x64({ 0xC4, 0xE1, 0xF8, 0x29, 0xC0 }), ERR_UNDEFINED); // VEX.3
-    EXPECT_EQ(x64({ 0x62, 0xF1, 0xFD, 0x48, 0x29, 0xC0 }), ERR_UNDEFINED); // EVEX
-    EXPECT_EQ(x64({ 0xC5 }), ERR_UNDEFINED);
+    EXPECT_EQ(x64({ 0xC5, 0xF8, 0x29, 0xC0 }), 4u);       // VEX.128
+    EXPECT_EQ(x64({ 0xC4, 0xE1, 0xF8, 0x29, 0xC0 }), 5u); // VEX.3
+    EXPECT_EQ(x64({ 0x62, 0xF1, 0xFD, 0x48, 0x29, 0xC0 }), 6u); // EVEX
+    EXPECT_EQ(x64({ 0xC5 }), ERR_INSUFFICIENT);          // incomplete VEX prefix
     /* An illegal VEX byte after a real opcode is just the next instruction. */
     EXPECT_EQ(x64({ 0x90, 0xC5, 0xF8, 0x29 }), 1u);
 }
@@ -165,8 +167,13 @@ TEST(PrefixTest32, Inc_dec_bytes_are_never_prefixes_here)
 
 TEST(PrefixTest32, Bound_and_les_lds_are_opcodes_not_vex)
 {
-    EXPECT_EQ(x86({ 0x62, 0xC1 }), 2u);            // BOUND eax, [ecx]
-    EXPECT_EQ(x86({ 0xC4, 0xC1 }), 2u);      // LES with mod=11: opcode + ModRM only
+    /* Zydis' legacy-32 overlap rule treats 62/C4 as a vector prefix when the
+     * following byte satisfies the AVX register-form pattern, so two bytes
+     * are an incomplete vector encoding here. */
+    EXPECT_EQ(x86({ 0x62, 0xC1 }), ERR_INSUFFICIENT);
+    EXPECT_EQ(x86({ 0xC4, 0xC1 }), ERR_INSUFFICIENT);
+    EXPECT_EQ(x86({ 0x62, 0x00 }), 2u);            // BOUND eax, [eax]
+    EXPECT_EQ(x86({ 0xC4, 0x00 }), 2u);            // LES eax, [eax]
     EXPECT_EQ(x86({ 0xC5, 0x45, 0x10 }), 3u);      // LDS eax, [ebp+0x10]
     EXPECT_EQ(x86({ 0x62 }), ERR_INSUFFICIENT);    // needs a ModRM byte
     EXPECT_EQ(x86({ 0xC4 }), ERR_INSUFFICIENT);
@@ -175,7 +182,7 @@ TEST(PrefixTest32, Bound_and_les_lds_are_opcodes_not_vex)
 TEST(PrefixTest32, Legacy_prefix_grouping_matches_long_mode)
 {
     EXPECT_EQ(x86({ 0x64, 0x67, 0x90 }), 3u);
-    EXPECT_EQ(x86({ 0xF0, 0xF0, 0x90 }), 3u);
+    EXPECT_EQ(x86({ 0xF0, 0xF0, 0x90 }), ERR_UNDEFINED);
     EXPECT_EQ(x86({ 0x66, 0x66, 0x90 }), 3u);
     EXPECT_EQ(x86({ 0x67, 0x67, 0x90 }), 3u);
     EXPECT_EQ(x86({ 0xF3, 0xA5 }), 2u);   // REP MOVSD
@@ -185,6 +192,7 @@ TEST(PrefixTest32, Legacy_prefix_grouping_matches_long_mode)
 
 TEST(PrefixTest32, Prefixes_stack_up_to_the_instruction_limit)
 {
-    /* Five prefixes + opcode + a 0x66-shrunk immediate = 8 bytes. */
-    EXPECT_EQ(x86({ 0x66, 0x67, 0xF0, 0xF2, 0x26, 0xB8, 1, 2 }), 8u);
+    /* Zydis validates LOCK against B8 (MOV) and rejects the illegal lock. */
+    EXPECT_EQ(x86({ 0x66, 0x67, 0xF0, 0xF2, 0x26, 0xB8, 1, 2 }), ERR_UNDEFINED);
+    EXPECT_EQ(x86({ 0x66, 0x67, 0xF2, 0x26, 0xB8, 1, 2 }), 7u);
 }
