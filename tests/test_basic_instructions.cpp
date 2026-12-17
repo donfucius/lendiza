@@ -73,6 +73,15 @@ void check_modrm_family(uint8_t opc, size_t imm_bytes, Decode decode, size_t& ch
     static const uint8_t sibs[] = { 0x00, 0x05, 0x25, 0x0D, 0xB5, 0xFD };
 
     for (const uint8_t modrm : mods) {
+        const unsigned reg = (modrm >> 3) & 7u;
+        /* Opcode-extension slots that select a specific instruction, or the
+         * 8F XOP-prefix overlap, do not form a valid family member here. */
+        if ((opc == 0x8C || opc == 0x8E) && reg >= 6u) {
+            continue;
+        }
+        if (opc == 0x8F && (reg != 0u || (modrm & 0x1Fu) >= 8u)) {
+            continue;
+        }
         for (const bool rex_b : { false, true }) {
             const uint8_t sib = (modrm & 7u) == 4u ? 0x25 : 0x00; /* base=101 */
             const size_t prefix = rex_b ? 1u : 0u;

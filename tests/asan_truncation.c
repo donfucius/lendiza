@@ -43,11 +43,19 @@ static void probe(const uint8_t* src, size_t n)
         printf("  guessed length %zu > n=%zu\n", result, n);
         abort();
     }
+    if (result < LENDIZA_ERR_INSUFFICIENT_BUFFER && result > LENDIZA_MAX_INSNS_LEN) {
+        printf("  returned overlong length %zu > %u\n", result, LENDIZA_MAX_INSNS_LEN);
+        abort();
+    }
 
     ++g_cases;
     result = lendiza_disasm_x86(p, n);
     if (result < LENDIZA_ERR_INSUFFICIENT_BUFFER && result > n) {
         printf("  guessed length %zu > n=%zu\n", result, n);
+        abort();
+    }
+    if (result < LENDIZA_ERR_INSUFFICIENT_BUFFER && result > LENDIZA_MAX_INSNS_LEN) {
+        printf("  returned overlong length %zu > %u\n", result, LENDIZA_MAX_INSNS_LEN);
         abort();
     }
 
@@ -112,7 +120,32 @@ int main(void)
         }
     }
 
-    /* 4. Null and zero-length contracts. */
+    /* 4. Explicit vector, 3DNow!, invalid-selector and 15-byte-limit shapes.
+     * The last one is a complete 16-byte instruction, truncated to 15 by
+     * probe_all_depths, so it must report an error rather than a bogus length. */
+    {
+        static const uint8_t explicit_samples[][17] = {
+            { 0x66, 0x66, 0x0F, 0x1F, 0x84, 0x00, 0, 0, 0, 0 },
+            { 0x66, 0xB8, 0x34, 0x12 },
+            { 0x48, 0xB8, 1, 2, 3, 4, 5, 6, 7, 8 },
+            { 0xC5, 0xF8, 0x58, 0xC1 },
+            { 0xC4, 0xE2, 0x79, 0x18, 0xC1 },
+            { 0x62, 0xF1, 0x7C, 0x48, 0x58, 0xC0 },
+            { 0x0F, 0x0F, 0xC0, 0xBF },
+            { 0x8D, 0xC0 },
+            { 0xF0, 0x8D, 0x45, 0x00 },
+            { 0x62, 0x62, 0x62 },
+            { 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66,
+              0x66, 0x66, 0x66, 0x0F, 0x1F, 0x00 },
+        };
+        static const size_t explicit_lengths[] = { 10, 4, 10, 4, 5, 6, 4, 2, 4, 3, 16 };
+        const size_t sample_count = sizeof(explicit_lengths) / sizeof(explicit_lengths[0]);
+        for (i = 0; i < sample_count; ++i) {
+            probe_all_depths(explicit_samples[i], explicit_lengths[i]);
+        }
+    }
+
+    /* 5. Null and zero-length contracts. */
     if (lendiza_disasm_x64(NULL, 4) != LENDIZA_ERR_INSUFFICIENT_BUFFER) {
         printf("null buffer must report INSUFFICIENT_BUFFER\n");
         return 1;

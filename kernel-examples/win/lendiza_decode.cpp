@@ -38,7 +38,7 @@ LendizaKernelDecode(
 
     if (lendiza::is_error(len)) {
         // 0xE0: the window was too small to hold a complete instruction.
-        // 0xE1: undefined encoding (including VEX/EVEX, which is not decoded).
+        // 0xE1: reference-invalid encoding or a complete encoding over 15 bytes.
         return len == LDZ_ERR_INSUFFICIENT_BUFFER ? STATUS_BUFFER_TOO_SMALL
                                                   : STATUS_INVALID_IMAGE_FORMAT;
     }

@@ -87,8 +87,11 @@ TEST(SystemOpcodeTest, Group7_and_reserved_members)
     EXPECT_EQ(x64({ 0x0F, 0x01, 0x30 }), 3u); /* lmsw m16 */
     EXPECT_EQ(x64({ 0x0F, 0x01, 0xF8 }), 3u); /* register-only extension */
     EXPECT_EQ(x64({ 0x0F, 0x01, 0xF9 }), 3u);
-    EXPECT_EQ(x64({ 0x0F, 0xC7, 0xC8 }), 3u); /* cmpxchg8b/16b register form */
-    EXPECT_EQ(x64({ 0x0F, 0xC7, 0x00 }), 3u); /* cmpxchg8b [rax] */
+    /* CMPXCHG8B/16B is memory-only; Zydis reports both the register form
+     * and the non-/1 extension selection as INVALID rather than a length. */
+    EXPECT_EQ(x64({ 0x0F, 0xC7, 0xC8 }), ERR_UNDEFINED);
+    EXPECT_EQ(x64({ 0x0F, 0xC7, 0x00 }), ERR_UNDEFINED);
+    EXPECT_EQ(x64({ 0x0F, 0xC7, 0x08, 1, 2, 3, 4 }), 3u); /* cmpxchg8b [rax] */
     EXPECT_EQ(x64({ 0x0F, 0xB9, 0xC0 }), 3u); /* 0F B9 group */
     EXPECT_EQ(x64({ 0x0F, 0x01, 0x24 }), ERR_INSUFFICIENT); /* SIB byte missing */
 }

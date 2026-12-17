@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "title": "Lendiza pinned Zydis reference inputs",
+  "attribution": {
+    "zydis": "Zydis decoder (MIT OR Apache-2.0), https://github.com/zyantific/zydis",
+    "zycore": "Zycore (MIT), https://github.com/zyantific/zycore",
+    "notice": "Generated Lendiza tables contain only numeric selector and length data derived from these inputs."
+  },
+  "revisions": {
+    "zydis": "a2278f1d254e492f6a6b39f6cb5d1f5d515659dc",
+    "zycore": "0b2432ced0884fd152b471d97ecf0258ff4d859f"
+  },
+  "profiles": {
+    "legacy32": {
+      "machine_mode": "ZYDIS_MACHINE_MODE_LEGACY_32",
+      "stack_width": "ZYDIS_STACK_WIDTH_32"
+    },
+    "long64": {
+      "machine_mode": "ZYDIS_MACHINE_MODE_LONG_64",
+      "stack_width": "ZYDIS_STACK_WIDTH_64"
+    }
+  },
+  "inputs": [
+    {
+      "path": "src/Generated/DecoderTables.inc",
+      "sha256": "b082e825cc058e8792fffdc249403ce175a373e85de0121d755b4372ddd98476",
+      "size": 971249
+    },
+    {
+      "path": "src/Generated/InstructionDefinitions.inc",
+      "sha256": "28e216a9ae3e175dfbb7c1097d8aa387c0a2953c8b168944b7f3041bbb37e10d",
+      "size": 5792568
+    },
+    {
+      "path": "src/Generated/InstructionEncodings.inc",
+      "sha256": "b4b7825ed6913a7f56c0f1de8b60f671f00e07b82cdf267756c18964d081e3f9",
+      "size": 3254
+    },
+    {
+      "path": "src/Generated/OperandDefinitions.inc",
+      "sha256": "bfd34e82e88a4b10573c2c71e4c5e2d13affe75a660d1c6d46d4bc890a1dfc32",
+      "size": 1721091
+    },
+    {
+      "path": "src/Decoder.c",
+      "sha256": "660052184fd4bbde57463cf42975c9a7b38af4d50be2e1b02c2632cc9935d37f",
+      "size": 189789
+    },
+    {
+      "path": "include/Zydis/Decoder.h",
+      "sha256": "2c6b13ab77b31dead00db271e089eb5d65965d84a0555dd470ef6c895a658840",
+      "size": 13051
+    },
+    {
+      "path": "include/Zydis/Internal/DecoderData.h",
+      "sha256": "483e064559f13fda91cb6d9374eda95bdcecdc1dc6792bdb059e80c89075c7e9",
+      "size": 10906
+    },
+    {
+      "path": "include/Zydis/Internal/SharedData.h",
+      "sha256": "3322d90ec6a6c6e9c6ac6dfa63c3eea66c382b5adb4f60a811784e90643ae5d4",
+      "size": 34556
+    },
+    {
+      "path": "LICENSE",
+      "sha256": "77f4584207ed4f10ca1455dfdd25264687321221692f37761e3c7d62100e3d9e",
+      "size": 1145
+    },
+    {
+      "path": "dependencies/zycore/LICENSE",
+      "sha256": "a111d9315012e6cf95bcd0c1660bd1c9b63d4bdfb3edb1a6e904d49605825caf",
+      "size": 1145
+    }
+  ],
+  "generator_inputs": [
+    "src/Generated/DecoderTables.inc",
+    "src/Generated/InstructionDefinitions.inc",
+    "src/Generated/InstructionEncodings.inc"
+  ],
+  "excluded": "16-bit execution mode, optional ISA extensions not present in the default Zydis build, CPU feature gating; see design.md."
+}

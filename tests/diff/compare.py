@@ -28,6 +28,19 @@ SKIP = 77
 LEGACY_PREFIXES = {0x66, 0x67, 0xF0, 0xF2, 0xF3,
                    0x2E, 0x36, 0x3E, 0x26, 0x64, 0x65}
 
+# These upstream expectations were checked against the pinned Zydis 4.1.1
+# oracle during the alignment review. The oracle rejects each bytes sequence
+# as INVALID; the upstream golden represents an older/different decoder.
+# Keep this list explicit so a new rejection cannot hide under a broad bucket.
+RETAINED_REJECTED = {
+    "zydis:default_051": "rex2-fixture: upstream golden expects 9, pinned Zydis rejects REX2 as INVALID",
+    "zydis:default_052": "rex2-fixture: upstream golden expects 5, pinned Zydis rejects REX2 as INVALID",
+    "zydis:default_054": "evex-fixture: upstream golden expects 6, pinned Zydis rejects this EVEX encoding as INVALID",
+    "zydis:default_055": "evex-fixture: upstream golden expects 6, pinned Zydis rejects this EVEX encoding as INVALID",
+    "zydis:default_056": "evex-fixture: upstream golden expects 6, pinned Zydis rejects this EVEX encoding as INVALID",
+    "zydis:default_057": "evex-fixture: upstream golden expects 6, pinned Zydis rejects this EVEX encoding as INVALID",
+}
+
 
 def opcode_at(buf, mode):
     """Skip prefixes/REX and return (has66, opc1, opc2-or-None)."""
@@ -60,56 +73,44 @@ def skip_to_modrm(buf, mode):
     return i  # index of the opcode byte
 
 
+def is_66_near_branch(buf, mode):
+    """Long-mode 66 near CALL/JMP/Jcc uses rel32 in pinned Zydis."""
+    if mode != 64:
+        return False
+    has66, o1, o2 = opcode_at(buf, mode)
+    near_branch = (o1 in (0xE8, 0xE9)) or (
+        o1 == 0x0F and o2 is not None and 0x80 <= o2 <= 0x8F
+    )
+    return has66 and near_branch
+
+
 def classify(stream, step, expected, actual, buf):
     """Return (bucket, reason). bucket in {"by-design", "suspect"}."""
     mode = stream["mode"]
+    fixture = f"{stream['src']}:{stream['id']}"
     if actual == "E1":
         if expected > 15:
             return "by-design", "len-cap-15: encoding longer than 15 bytes"
-        if mode == 64 and buf and buf[0] in (0xC4, 0xC5, 0x62):
-            return "by-design", "vex-evex: not decoded in long mode"
-        if mode == 64 and buf and buf[0] == 0xD5:
-            return ("by-design",
-                    "rex2: AMD REX2/APX prefix not decoded (scope gap)")
-        _, o1, o2 = opcode_at(buf, mode)
-        if o1 == 0x0F and o2 in (0x0D, 0x0E, 0x0F):
-            return ("by-design",
-                    "row-0f-0d: 0F 0D/0E/0F (PREFETCH/EMMS/3DNow!) not "
-                    "decoded, asserted undefined in TwoByteOpcodeTest")
-        if o1 == 0xC7:
-            # mod=11 reg=/7 is XBEGIN (TSX), not modeled (scope gap);
-            # zydis decodes it even without the mandatory F3.
-            i = skip_to_modrm(buf, mode)
-            if i + 1 < len(buf) and buf[i + 1] >> 6 == 3 \
-                    and (buf[i + 1] >> 3) & 7 == 7:
-                return "by-design", "tsx-xbegin: C7 /7 mod=11 not decoded"
-        if o1 == 0x8D:
-            # mod=11 names a register where LEA requires memory -> 0xE1 by design.
-            i = skip_to_modrm(buf, mode)
-            if i + 1 < len(buf) and buf[i + 1] >> 6 == 3:
-                return "by-design", "reg-operand-invalid: LEA mod=11"
+        if fixture in RETAINED_REJECTED:
+            return "by-design", RETAINED_REJECTED[fixture]
         return "suspect", "undefined-instruction mismatch"
     if actual == "E0":
+        if is_66_near_branch(buf, mode):
+            return ("by-design",
+                    "branch-66-zydis: capstone AMD-style vector expects "
+                    "prefix+opcode+rel16 complete; pinned Zydis needs rel32 "
+                    "and reports incomplete (Lendiza E0)")
         return "suspect", "insufficient-buffer on a complete vector"
     if actual == "E2":
         return "suspect", "internal error"
     # numeric length mismatch
-    if mode == 64:
-        has66, o1, o2 = opcode_at(buf, mode)
-        near_branch = (o1 in (0xE8, 0xE9)) or (o1 == 0x0F and o2 is not None
-                                               and 0x80 <= o2 <= 0x8F)
-        if has66 and near_branch:
-            return ("by-design",
-                    "branch-66-amd: lendiza shrinks rel32->rel16 under 0x66 "
-                    "in 64-bit (pinned by Prefix66Test); zydis default and "
-                    "these capstone vectors ignore the prefix (Intel SDM)")
-    if mode == 32 and buf and buf[0] in (0xC4, 0xC5):
+    if is_66_near_branch(buf, mode):
         return ("by-design",
-                "ia32-vex-lds: in IA-32 lendiza decodes C4/C5 as legacy "
-                "LES/LDS by policy (README); capstone/zydis read VEX when "
-                "the legacy form would be #UD (mod=11)")
-    if stream.get("how") == "bytes" and step == len(stream["sizes"]) - 1 \
-            and actual < expected:
+                "branch-66-zydis: capstone AMD-style vector expects rel16 "
+                "under 66; pinned Zydis keeps rel32 in long mode")
+    if (fixture == "capstone:x86-mandatory-prefixes.yaml#13"
+            and stream.get("how") == "bytes"
+            and step == len(stream["sizes"]) - 1 and actual < expected):
         return ("by-design",
                 "derived-bytes: expectation is the total byte count of a "
                 "single-instruction case; the real encoding is shorter and "
@@ -170,14 +171,14 @@ def main():
         srcid, step, res = line.split("\t")
         actuals.setdefault(srcid, {})[int(step)] = res
 
-    n_steps = ok = 0
+    n_steps = sum(len(s["sizes"]) for s in streams)
+    ok = 0
     by_design, suspect = [], []
     for s in streams:
         srcid = f"{s['src']}:{s['id']}"
         raw = bytes.fromhex(s["bytes"])
         offset = 0
         for step, expected in enumerate(s["sizes"]):
-            n_steps += 1
             got = actuals.get(srcid, {}).get(step)
             if got is None:
                 suspect.append({"id": srcid, "step": step, "expected": expected,
@@ -188,19 +189,22 @@ def main():
             got_v = got if got in ("E0", "E1", "E2") else int(got)
             if got_v == expected:
                 ok += 1
+                if isinstance(got_v, int):
+                    offset += got_v
             else:
                 bucket, reason = classify(s, step, expected, got_v, raw[offset:])
                 entry = {"id": srcid, "step": step, "expected": expected,
                          "actual": got_v, "reason": reason, "bytes": s["bytes"]}
                 (by_design if bucket == "by-design" else suspect).append(entry)
-            if isinstance(got_v, int):
-                offset += got_v
-            else:
+                # Boundaries no longer agree after a divergence. Comparing the
+                # remaining upstream steps against shifted bytes invents bogus
+                # results, so stop this stream and account for the steps below.
                 break
 
     report = {
         "streams": len(streams),
         "sized_steps": n_steps,
+        "unreached_steps": n_steps - ok - len(by_design) - len(suspect),
         "agree": ok,
         "by_design": by_design,
         "suspect": suspect,
@@ -210,6 +214,7 @@ def main():
 
     print(f"streams: {len(streams)}  sized steps: {n_steps}")
     print(f"agree:   {ok} ({100.0 * ok / max(1, n_steps):.1f}%)")
+    print(f"unreached after divergence: {report['unreached_steps']}")
     print(f"by-design divergences: {len(by_design)}")
     buckets = {}
     for e in by_design:

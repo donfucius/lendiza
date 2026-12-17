@@ -160,7 +160,9 @@ TEST(X86BasicTest, Bcd_and_arithmetic_adjusts_exist_here)
 
 TEST(X86BasicTest, Bound_les_lds_arpl_take_ModRM)
 {
-    EXPECT_EQ(x86({ 0x62, 0xC1 }), 2u);      /* BOUND eax, ecx */
+    /* In legacy-32 mode a 62 byte followed by a byte whose top bits select
+     * the EVEX register form is treated as an incomplete vector prefix. */
+    EXPECT_EQ(x86({ 0x62, 0xC1 }), ERR_INSUFFICIENT);
     EXPECT_EQ(x86({ 0x62, 0x00 }), 2u);      /* BOUND eax, [eax] */
     EXPECT_EQ(x86({ 0xC4, 0x45, 0x10 }), 3u); /* LES eax, [ebp+0x10] */
     EXPECT_EQ(x86({ 0xC5, 0x45, 0x10 }), 3u); /* LDS eax, [ebp+0x10] */

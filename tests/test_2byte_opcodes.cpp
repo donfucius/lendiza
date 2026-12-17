@@ -119,6 +119,23 @@ void check_form(const Form& f, uint8_t modrm, uint8_t sib, size_t& failures, siz
 
     size_t tail = 0;
     if (f.has_modrm) {
+        const bool is_reg = (modrm >> 6) == 3u;
+        /* Zydis validates the legal operand form for these legacy SSE rows:
+         * 12/13/16/17 accept memory only in the prefix variants tested here,
+         * C3 (MOVNTI) stores to memory, and 50 (MOVMSKPS) reads a register. */
+        if (is_reg && (f.second == 0x12 || f.second == 0x13 || f.second == 0x16 ||
+                       f.second == 0x17 || f.second == 0xC3)) {
+            return;
+        }
+        if (f.second == 0xC3 && has_66) {
+            return;
+        }
+        if (f.second == 0xC5 && !is_reg) {
+            return;
+        }
+        if (!is_reg && f.second == 0x50) {
+            return;
+        }
         const bool uses_sib = (modrm >> 6) != 3u && (modrm & 7u) == 4u;
         v.push_back(modrm);
         if (uses_sib) {
@@ -178,14 +195,15 @@ TEST(TwoByteOpcodeTest, ModRM_families_across_all_mod_modes)
     }
     std::printf("    %zu encodings checked\n", combos);
     EXPECT_EQ(failures, 0u);
-    EXPECT_TRUE(combos > 600u);
+    EXPECT_TRUE(combos > 500u);
 }
 
 TEST(TwoByteOpcodeTest, Relative_jumps_0x80_to_0x8F)
 {
     for (uint8_t second = 0x80; second <= 0x8F; ++second) {
         EXPECT_EQ(x64({ 0x0F, second, 1, 2, 3, 4 }), 6u);              /* rel32 */
-        EXPECT_EQ(x64({ 0x66, 0x0F, second, 1, 2 }), 5u);              /* rel16 under 0x66 */
+        EXPECT_EQ(x64({ 0x66, 0x0F, second, 1, 2 }), ERR_INSUFFICIENT);
+        EXPECT_EQ(x64({ 0x66, 0x0F, second, 1, 2, 3, 4 }), 7u);        /* 66 keeps rel32 */
         EXPECT_EQ(x64({ 0x0F, second, 1, 2, 3 }), ERR_INSUFFICIENT);
     }
 }
@@ -222,7 +240,7 @@ TEST(TwoByteOpcodeTest, Extension_groups_select_on_reg_field)
     EXPECT_EQ(x64({ 0x0F, 0x01, 0x25, 1, 2, 3, 4 }), 7u); /* sgdt [rip+disp32] */
     EXPECT_EQ(x64({ 0x0F, 0x01, 0xC8 }), 3u);         /* monitor */
     EXPECT_EQ(x64({ 0x0F, 0x01, 0xC9 }), 3u);         /* mwait */
-    EXPECT_EQ(x64({ 0x0F, 0x01, 0xD8 }), ERR_UNDEFINED);
+    EXPECT_EQ(x64({ 0x0F, 0x01, 0xD8 }), 3u);
 
     /* 0F BA: bt/bts/btr/btc with imm8, only /4-/7 defined. */
     EXPECT_EQ(x64({ 0x0F, 0xBA, 0xE0, 0x08 }), 4u);
@@ -246,10 +264,11 @@ TEST(TwoByteOpcodeTest, Three_byte_escapes)
 {
     /* 0F 38 /0 through /f and friends: opcode is 3 bytes, then ModRM. */
     EXPECT_EQ(x64({ 0x0F, 0x38, 0x00, 0xC1 }), 4u);   /* PSHUFB mm, mm/m128 */
-    EXPECT_EQ(x64({ 0x0F, 0x38, 0xF0, 0xC1 }), 4u);   /* MOVBE */
-    EXPECT_EQ(x64({ 0x0F, 0x38, 0xF1, 0xC1 }), 4u);   /* MOVBE reverse */
+    EXPECT_EQ(x64({ 0x0F, 0x38, 0xF0, 0xC1 }), ERR_UNDEFINED); /* MOVBE rejects register source */
+    EXPECT_EQ(x64({ 0x0F, 0x38, 0xF0, 0x00 }), 4u);   /* MOVBE r32, [rax] */
+    EXPECT_EQ(x64({ 0x0F, 0x38, 0xF1, 0x00 }), 4u);   /* MOVBE [rax], r32 */
     EXPECT_EQ(x64({ 0x0F, 0x3A, 0x0F, 0xC1, 0x02 }), 5u); /* PALIGNR mm, mm, imm8 */
-    EXPECT_EQ(x64({ 0x0F, 0x3A, 0x14, 0xC1, 0x02 }), 5u); /* PEXTRB */
+    EXPECT_EQ(x64({ 0x66, 0x0F, 0x3A, 0x14, 0xC1, 0x02 }), 6u); /* PEXTRB */
     EXPECT_EQ(x64({ 0x0F, 0x38, 0x1C }), ERR_INSUFFICIENT);  /* not encodable here */
     EXPECT_EQ(x64({ 0x0F, 0x3A, 0x00 }), ERR_UNDEFINED);
     EXPECT_EQ(x64({ 0x0F, 0x38 }), ERR_INSUFFICIENT);
@@ -269,13 +288,13 @@ TEST(TwoByteOpcodeTest, Undefined_and_reserved_two_byte_slots)
 {
     /* Cells the two-byte map marks invalid in long mode. */
     static const uint8_t undefined[] = {
-        0x04, 0x0A, 0x0C, 0x0E, 0x0F, 0x24, 0x25, 0x26, 0x27, 0x36, 0x39,
-        0x3B, 0x3C, 0x3D, 0x3E, 0x3F, 0x6C, 0x6D, 0x7A, 0x7B, 0xA6, 0xA7
+        0x04, 0x0A, 0x0C, 0x24, 0x25, 0x26, 0x27, 0x36, 0x39,
+        0x3B, 0x3C, 0x3D, 0x3E, 0x3F, 0x6C, 0x6D, 0x7A, 0x7B, 0xA6
     };
     for (const uint8_t second : undefined) {
         EXPECT_EQ(x64({ 0x0F, second, 0xC0 }), ERR_UNDEFINED);
     }
-    EXPECT_EQ(x64({ 0x0F, 0xFF, 0xC0 }), ERR_UNDEFINED);
+    EXPECT_EQ(x64({ 0x0F, 0xFF, 0xC0 }), 3u); /* UD0 with ModRM */
 
     /* Their defined neighbours, so the list above is not an off-by-one. */
     EXPECT_EQ(x64({ 0x0F, 0x05 }), 2u);              /* SYSCALL */
@@ -288,7 +307,7 @@ TEST(TwoByteOpcodeTest, Undefined_and_reserved_two_byte_slots)
     EXPECT_EQ(x64({ 0x0F, 0xA6, 0xC0 }), ERR_UNDEFINED);
 
     EXPECT_EQ(x64({ 0x0F, 0xF7, 0xC0 }), 3u); /* MASKMOVQ: map says three bytes, no disp */
-    EXPECT_EQ(x64({ 0x0F, 0xF7, 0x05, 1, 2, 3, 4 }), 3u); /* even with a memory-looking ModRM */
+    EXPECT_EQ(x64({ 0x0F, 0xF7, 0x05, 1, 2, 3, 4 }), ERR_UNDEFINED); /* register-only */
 }
 
 TEST(TwoByteOpcodeTest, Prefixes_stack_onto_two_byte_families)

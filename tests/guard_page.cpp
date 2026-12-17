@@ -43,6 +43,7 @@ const uint8_t* g_input = nullptr;
 size_t g_input_len = 0;
 size_t g_violations = 0;
 size_t g_cases = 0;
+size_t g_wrapper_mismatches = 0;
 
 /* The last byte of the window is placed flush against the inaccessible page. */
 class GuardedWindow {
@@ -165,6 +166,11 @@ bool probe(GuardedWindow& win, const uint8_t* src, size_t len, bool long_mode, s
     g_in_tracked_call = true;
     *result = long_mode ? lendiza::detail::amd64traits::ldiza(placed, len)
                         : lendiza::detail::x86traits::ldiza(placed, len);
+    const size_t wrapped = long_mode ? lendiza::disasm_x64(placed, len)
+                                     : lendiza::disasm_x86(placed, len);
+    if (wrapped != *result) {
+        ++g_wrapper_mismatches;
+    }
     g_in_tracked_call = false;
     return false;
 }
@@ -219,6 +225,9 @@ void check_input(GuardedWindow& win, const uint8_t* src, size_t len)
             /* A returned length must fit inside what we handed over. */
             if (result < 0xE0 && result > n) {
                 report(long_mode ? "x64-guessed" : "x86-guessed", n);
+            }
+            if (result < 0xE0 && result > LDZ_MAX_INSNS_LEN) {
+                report(long_mode ? "x64-overlong" : "x86-overlong", n);
             }
         }
     }
@@ -284,7 +293,31 @@ int main()
         }
     }
 
+    /* 4. Explicit boundaries: repeated/overridden prefixes, vector forms,
+     * 3DNow!, invalid selector/modrm combinations, and a complete instruction
+     * whose prefix stack pushes it past 15 bytes. check_input probes every
+     * truncation, so the last example reaches the 15-byte ceiling. */
+    static const uint8_t explicit_samples[][17] = {
+        { 0x66, 0x66, 0x0F, 0x1F, 0x84, 0x00, 0, 0, 0, 0 },             /* 10-byte alignment NOP */
+        { 0x66, 0xB8, 0x34, 0x12 },                                      /* 16-bit MOV */
+        { 0x48, 0xB8, 1, 2, 3, 4, 5, 6, 7, 8 },                           /* REX.W imm64 */
+        { 0xC5, 0xF8, 0x58, 0xC1 },                                       /* VEX2 vaddps */
+        { 0xC4, 0xE2, 0x79, 0x18, 0xC1 },                                 /* VEX3 vbroadcastss */
+        { 0x62, 0xF1, 0x7C, 0x48, 0x58, 0xC0 },                           /* EVEX vaddps zmm */
+        { 0x0F, 0x0F, 0xC0, 0xBF },                                       /* trailing 3DNow! */
+        { 0x8D, 0xC0 },                                                    /* LEA reg form: invalid */
+        { 0xF0, 0x8D, 0x45, 0x00 },                                       /* illegal LOCK */
+        { 0x62, 0x62, 0x62 },                                              /* truncated vector prefixes */
+        { 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66,
+          0x66, 0x66, 0x66, 0x0F, 0x1F, 0x00 },                            /* 16-byte complete encoding */
+    };
+    static const size_t explicit_lengths[] = { 10, 4, 10, 4, 5, 6, 4, 2, 4, 3, 16 };
+    for (size_t i = 0; i < sizeof(explicit_lengths) / sizeof(explicit_lengths[0]); ++i) {
+        check_input(win, explicit_samples[i], explicit_lengths[i]);
+    }
+
     std::printf("guard-page probe: %zu decodes at the edge of an inaccessible page\n", g_cases);
     std::printf("over-reads: %zu\n", g_violations);
-    return g_violations == 0 ? 0 : 1;
+    std::printf("wrapper mismatches: %zu\n", g_wrapper_mismatches);
+    return (g_violations == 0 && g_wrapper_mismatches == 0) ? 0 : 1;
 }

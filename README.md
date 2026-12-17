@@ -93,32 +93,42 @@ check, a recompile with `-Dauto=__auto_type` to enforce the no-`auto` rule from
 `lendiza_kernel.h`, and a real `make -C /lib/modules/.../build` when headers are
 present).
 
-### Prefix semantics (important, and a change from pre-0.2 behaviour)
-A prefix byte belongs to the instruction it precedes, so it is counted into the
-returned length: `66 B8 34 12` is one 4-byte instruction, `48 B8 imm64` is one
-10-byte instruction. `0x66` shrinks `Iz`/`rel32` fields to 16 bits, `REX.W`
-widens only `MOV r,imm`, and `0x67` changes address size — moffs width in both
-modes, plus the whole ModRM encoding (no SIB, disp16) in IA-32.
+### Prefix and overlap semantics
+Lendiza follows the pinned Zydis default profiles for legacy 32-bit and long
+64-bit decoding (`ZYDIS_MACHINE_MODE_LEGACY_32`/`STACK_WIDTH_32` and
+`LONG_64`/`STACK_WIDTH_64`). A prefix byte belongs to the instruction it
+precedes and is included in the returned length: `66 B8 34 12` is one 4-byte
+instruction and `48 B8 imm64` is one 10-byte instruction. Prefix bytes,
+mandatory prefixes, operand/address-size overrides and REX/VEX/EVEX selection
+all affect the selected path and field widths; the generated rules decide the
+length rather than a fixed opcode-width table.
 
-Consequences worth knowing:
-- `0x66`, `0x67`, `0xF0` and `0xF2`/`0xF3` may repeat freely: the CPU keeps one
-  slot per prefix type, so a repeat only overwrites it while both bytes stay part
-  of the instruction. `66 66 0F 1F 84 00 disp32` — the 10-byte NOP MSVC uses for
-  16-byte function alignment — decodes as 10 bytes. Repeated REX bytes are
-  likewise accepted, the last taking effect, and a legacy prefix after a REX
-  voids that REX entirely (including its W/X/B/R bits), because only a REX
-  adjacent to the opcode applies. Segment overrides stack (the last wins).
-- `0x9B` (FWAIT) is decoded as its own 1-byte instruction, not as a prefix.
-- An encoding whose ModRM names a register where the instruction requires a
-  memory operand returns `0xE1`: the CPU cannot execute it at all, so there is no
-  length to report. Measured on hardware for `0x8D` (LEA), whose whole `mod=11`
-  band raises `EXCEPTION_ILLEGAL_INSTRUCTION` whatever the registers hold. This is
-  decided from the bytes alone — an instruction that merely faults because of the
-  *values* in its base registers (`8B 00` with a bad `rax`) still gets its length.
-- VEX (`0xC4/0xC5`) and EVEX (`0x62`) encodings are **not** decoded in long mode
-  and return `0xE1`; a linear scan over AVX code stops there. (In IA-32 those
-  bytes are ordinary opcodes: `LES/LDS/BOUND`.)
-- Total length is capped at 15 bytes; anything longer is reported `0xE1`.
+- Repeated legacy prefixes remain part of the instruction. Validation follows
+  the selected definition, so an illegal combination (for example a trailing
+  `LOCK` on an instruction that does not accept it) returns `0xE1` even though
+  all bytes are present. The default-mode examples are exercised by the
+  `PrefixTest`, `PrefixTest32`, `Prefix66Test` and `Prefix67Test` suites.
+- `0x66` changes the operand-size selector. In long mode `CALL/JMP rel32` and
+  `Jcc rel32` keep their 32-bit displacement, while register and immediate
+  forms may select a 16-bit form. The selected Zydis definition is authoritative.
+- `0x67` selects the address-size selector: ModR/M, SIB, displacement and
+  `moffs` widths follow the resulting 16/32/64-bit addressing rule in each mode.
+- Leading `C4`, `C5` and `62` are mode- and byte-dependent: a well-formed vector
+  prefix selects VEX/EVEX, otherwise they can be `LES`, `LDS` or `BOUND` in
+  legacy 32-bit mode. `8F` similarly overlaps XOP and `POP r/m`. Valid VEX, EVEX,
+  XOP and trailing-`3DNow!` forms are decoded in both supported profiles,
+  including their ModR/M, SIB/VSIB, displacement and immediate fields.
+- A missing byte returns `0xE0` (`INSUFFICIENT_BUFFER`), without reading past
+  `min(available, 15)`. A reference-invalid encoding or an instruction longer
+  than 15 bytes returns `0xE1` (`UNDEFINED_INSTRUCTION`); `0xE2` is reserved
+  for an internal error and is not used for an unimplemented encoding. This is
+  decided from the bytes and bound alone; memory faults caused by register
+  values are outside the length contract.
+
+The generated table, opt-in reference tooling and alignment audit are documented in
+[`tools/README.md`](tools/README.md). Normal builds and installed headers do
+not need a Zydis checkout or Python generator; rebuilding the generated table
+requires the opt-in pinned reference inputs.
 
 ### Examples
 ```bash
@@ -127,12 +137,12 @@ Consequences worth knowing:
 ```
 
 ### Tests
-`tests/README.md` documents the suites, the fixed decoder bugs this refactor
-caught, the remaining known gaps (notably the IA-32 `0F A8-AF` table row), and
-how to re-record the behaviour baseline in `tests/data/`.
-`tests/diff/` additionally diffs the decoder against Zydis and Capstone
-test vectors on instruction length - external ground truth over
-fuzzer-derived and real-world byte streams; see `tests/diff/README.md`.
+`tests/README.md` documents the suites, the aligned prefix/vector semantics, the
+reviewed snapshot regeneration, and how to run guard-page/ASan and installed
+freestanding checks. The old oracle snapshots were replaced with recordings
+from the aligned decoder; pre-alignment deltas remain as reproducible evidence
+in `bench/README.md` and the JSON baseline. `tests/diff/` remains the optional
+external Zydis/Capstone corpus harness when its data is installed.
 
 MSVC 14.44 (19.44) mis-evaluates the nested range-for over a 2-D array in
 `test_group_tables.cpp`'s constexpr check (C2131); the affected loops carry a
@@ -212,5 +222,7 @@ bench_decode.exe --dump out.bin ntdll.text.bin      # per-offset results, no tim
 With no file arguments a deterministic 8 MiB synthetic corpus is generated in
 memory. `--dump` writes one result byte per offset — the decoded length 1–15,
 or `0xF0|error-code` — and byte-comparing dumps before and after a decoder
-change is the differential check used to validate the leaf fast-path
-optimization; see [.doc/x64-decode-optimization.md](.doc/x64-decode-optimization.md).
+change is a differential check. The pre-alignment table/throughput baseline,
+before/after isolated-length comparisons and their limits are recorded in
+[`bench/README.md`](bench/README.md) and
+[`bench/zydis_alignment_baseline.json`](bench/zydis_alignment_baseline.json).
